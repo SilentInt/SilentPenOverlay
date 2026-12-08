@@ -1,0 +1,24 @@
+# 构建产物
+build/
+*.apk
+*.apk.idsig
+*.aab
+
+# 签名文件（本地保留，不入库）
+keystore.jks
+*.jks
+*.keystore
+
+# 调试脚本与临时配置
+prefs-test.xml
+stroke.sh
+
+# 截图（docs 下的保留）
+*.png
+!docs/*.png
+
+# IDE
+.idea/
+*.iml
+.gradle/
+.DS_Store
