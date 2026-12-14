@@ -11,8 +11,7 @@ set -e
 export MSYS_NO_PATHCONV=1
 
 DIR="$(dirname "$0")"
-PROJ="$(cd "$DIR" && pwd -W 2>/dev/null)"
-[ -z "$PROJ" ] && PROJ="$(cd "$DIR" && pwd)"
+PROJ="$(cd "$DIR" && (pwd -W 2>/dev/null || pwd))"
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-C:/tools/android-sdk}}"
 
 BT="${BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -53,7 +52,7 @@ AAPT2="$BT/aapt2"
      --min-sdk-version 25 --target-sdk-version 27
 
 echo "==> 打包 dex"
-python - "$OUT/base.apk" "$OUT/dex/classes.dex" "$OUT/unsigned.apk" <<'PY'
+python3 - "$OUT/base.apk" "$OUT/dex/classes.dex" "$OUT/unsigned.apk" <<'PY'
 import sys, zipfile, shutil
 src, dex, dst = sys.argv[1:4]
 shutil.copyfile(src, dst)

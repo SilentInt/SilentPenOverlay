@@ -85,8 +85,9 @@ public final class PenWatcher implements Runnable {
                 return;
             }
             try {
+                // stderr 不能并进 stdout，否则 su/dd 的任何提示都会打乱 24 字节 input_event 的对齐。
                 proc = new ProcessBuilder("su", "-c", "dd if=" + DEV + " bs=24 2>/dev/null")
-                        .redirectErrorStream(true).start();
+                        .redirectErrorStream(false).start();
                 in = proc.getInputStream();
                 mode = "su";
             } catch (Throwable t) {
@@ -142,6 +143,7 @@ public final class PenWatcher implements Runnable {
             int n = p.getInputStream().read(buf);
             String s = n > 0 ? new String(buf, 0, n) : "";
             Log.i(TAG, "root 探测: " + s.trim());
+            // 兼容不同 su 实现：有的输出 uid=0(root)，有的只输出 uid=0
             return s.contains("uid=0");
         } catch (Throwable t) {
             return false;

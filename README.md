@@ -58,7 +58,7 @@ adb shell appops set com.silentint.silentpen SYSTEM_ALERT_WINDOW allow
 
 - 硬件笔迹层依赖厂商私有服务，其他品牌或机型不保证可用。
 - 批注模式下遮罩会拦截全部触摸，下层应用暂停响应，这是该模式的固有代价。
-- 应用退到后台后笔迹层能否持续生效与系统策略有关，内置看门狗每 5 秒重新接管一次绘制区域（不清笔迹）。
+- 应用退到后台后笔迹层能否持续生效与系统策略有关；启动时会先 `lockHwProcess` 复位残留状态，退出时按厂商顺序 `drawLock`/`drawDisable`/`unLockHwProcess`，不再用看门狗反复重开硬件层。
 
 ## 免责声明
 

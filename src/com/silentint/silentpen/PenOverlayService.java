@@ -36,6 +36,9 @@ public class PenOverlayService extends Service implements PenWatcher.Listener {
 
     private static final String TAG = "PenOverlay/Service";
 
+    /** 与厂商记事本一致的绘制区域序号（HandWriteManager 的 mWritableAreaId = 10） */
+    private static final int DRAW_AREA_INDEX = 10;
+
     public static final String ACTION_START = "com.silentint.silentpen.START";
     public static final String ACTION_STOP = "com.silentint.silentpen.STOP";
     public static final String ACTION_CLEAR = "com.silentint.silentpen.CLEAR";
@@ -62,23 +65,10 @@ public class PenOverlayService extends Service implements PenWatcher.Listener {
         }
     };
 
-    /** 看门狗：笔迹层被别人抢走或被系统关掉时重新接管（不清笔迹、不刷日志） */
-    private final Runnable watchdog = new Runnable() {
-        @Override
-        public void run() {
-            if (fd != null && running) {
-                try {
-                    applyHardware(false);
-                } catch (Throwable ignored) {
-                }
-            }
-            handler.postDelayed(this, 5000);
-        }
-    };
-
     /**
      * 抬笔清屏的兜底：读不到笔事件时，按「抬笔清屏」的时间间隔持续清理。
      * 收不到抬笔就只能这样近似——笔离开后最多等这么久，笔迹一定被清掉。
+     * 有 root 时 PenWatcher 会正常工作并移除该兜底，避免落笔期间被定时清掉。
      */
     private final Runnable fallbackClear = new Runnable() {
         @Override
@@ -155,7 +145,6 @@ public class PenOverlayService extends Service implements PenWatcher.Listener {
 
         running = true;
         refreshStatusText();
-        handler.postDelayed(watchdog, 1500);
 
         if (bar == null) {
             bar = new FloatingBar(this);
@@ -217,16 +206,18 @@ public class PenOverlayService extends Service implements PenWatcher.Listener {
     private void stopOverlay() {
         handler.removeCallbacks(clearTask);
         handler.removeCallbacks(fallbackClear);
-        handler.removeCallbacks(watchdog);
         if (watcher != null) {
             watcher.stop();
             watcher = null;
         }
         if (fd != null) {
             if (stateListener != null) fd.unRegisterHwStateListener(stateListener);
+            // 厂商 BynoteControler2 的关闭顺序：清空 → 锁定 → 移除区域 → 关闭 → 解锁进程
             fd.clearAll();
+            fd.drawLock();
             fd.removeAllDrawArea();
             fd.drawDisable();
+            fd.unLockHwProcess();
             fd = null;
         }
         if (mask != null) {
@@ -300,19 +291,31 @@ public class PenOverlayService extends Service implements PenWatcher.Listener {
         applyHardware(true);
     }
 
-    /** clear=false 时只重新接管绘制区域，不动已有笔迹（给看门狗用） */
+    /**
+     * 按厂商记事本（BynoteControler2 / HwDetector）的约定接管硬件笔迹层：
+     *   lockHwProcess -> 设置画笔 -> drawEnable -> drawUnlock
+     *   -> forbidDrawBeginFromOuter -> 按索引添加绘制区域
+     * 不再常驻开启、也不再用看门狗反复 drawEnable，避免和其它应用/系统状态互相干扰。
+     */
     private void applyHardware(boolean clear) {
         if (fd == null) return;
         Rect area = drawArea();
+        // 先锁定硬件进程；HwManagerService 会在锁定时 restoreSettings，
+        // 把上一个使用者的残留状态复位，再按本应用参数重新配置。
+        boolean lock = fd.lockHwProcess();
         fd.setHwcDrawColor(PenConfig.COLOR_BLACK);
         fd.hwSetPenSizeReal(cfg.penSize);
         fd.hwSetPenStyle(PenConfig.STYLE_PEN);
-        fd.setDrawAreaRect(area);
-        fd.allowDrawBeginFromOuter();
         boolean en = fd.drawEnable();
         boolean un = fd.drawUnlock();
+        // 厂商 HwDetector 用 forbidDrawBeginFromOuter + 索引区域，而不是
+        // allowDrawBeginFromOuter + setDrawAreaRect(全屏)。
+        fd.forbidDrawBeginFromOuter();
+        fd.removeDrawArea(DRAW_AREA_INDEX);
+        fd.addDrawAreaIndexRect(DRAW_AREA_INDEX, area);
         if (clear) fd.clearAll();
-        Log.i(TAG, "笔迹层 area=" + area + " enable=" + en + " unlock=" + un + " clear=" + clear);
+        Log.i(TAG, "笔迹层 area=" + area + " lock=" + lock
+                + " enable=" + en + " unlock=" + un + " clear=" + clear);
     }
 
     /** 整屏换算成硬件层原生坐标（与厂商 getNativeDrawRect 一致） */

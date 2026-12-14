@@ -74,16 +74,19 @@ IBinder b = (IBinder) Class.forName("android.os.ServiceManager")
 
 ## 4. 调用顺序
 
+与厂商 `BynoteControler2` / `HwDetector` 一致：
+
 ```
+lockHwProcess
 setHwcDrawColor / hwSetPenSizeReal / hwSetPenStyle
-setDrawAreaRect(原生整屏)
-allowDrawBeginFromOuter
 drawEnable
 drawUnlock
+forbidDrawBeginFromOuter
+removeDrawArea(index) / addDrawAreaIndexRect(index, 原生区域)
 clearAll
 ```
 
-停止时：`clearAll` → `removeAllDrawArea` → `drawDisable`。
+停止时：`clearAll` → `drawLock` → `removeAllDrawArea` → `drawDisable` → `unLockHwProcess`。
 
 ## 5. 关键约束
 
